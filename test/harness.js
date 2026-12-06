@@ -147,6 +147,64 @@ step('saveExam', () => {
 });
 step('appHandleBack', () => ctx.appHandleBack());
 
+/* ---- v2.1.2 备份导入：容错解析 ---- */
+step('backup-v1平铺', () => {
+  const t = JSON.stringify({
+    subjects: [{ id: 'chinese', name: '语文', fullScore: 150 }],
+    exams: [{ id: 'e1', name: '月考', date: '2026-10-01', scores: { chinese: { score: 120 } } }]
+  });
+  const d = ctx.parseBackupText(t);
+  if (d.exams.length !== 1) throw new Error('exams 数量不对: ' + d.exams.length);
+});
+
+step('backup-包裹data', () => {
+  const t = JSON.stringify({ data: { exams: [{ id: 'x', date: '2026-09-01', scores: {} }], subjects: [] } });
+  const d = ctx.parseBackupText(t);
+  if (d.exams.length !== 1) throw new Error('解包失败');
+});
+
+step('backup-带前后说明文字', () => {
+  const t = '备份数据（成绩追踪备份_2026-11-22.json）\n' +
+    JSON.stringify({ exams: [{ id: 'a' }], subjects: [] }) + '\n-- 完 --';
+  const d = ctx.parseBackupText(t);
+  if (d.exams.length !== 1) throw new Error('截取失败');
+});
+
+step('backup-records兼容', () => {
+  const d = ctx.parseBackupText(JSON.stringify({ records: [{ name: '期中', date: '2026-11-01' }] }));
+  if (!d.exams.length) throw new Error('records 未转换');
+});
+
+step('backup-坏数据不崩', () => {
+  ctx.importAppData('这不是备份');
+  ctx.importAppData('');
+  ctx.importAppData('{"exams": [');
+});
+
+step('backup-粘贴弹窗可打开', () => {
+  ctx.importAppDataText();
+  const html = ctx.document.getElementById('dialog-message').innerHTML;
+  if (!/import-text/.test(html)) throw new Error('弹窗没生成输入框');
+  ctx.document.getElementById('dlg-ok').onclick();
+});
+
+step('backup-导出弹窗可打开', () => {
+  ctx.exportAppData();
+  const html = ctx.document.getElementById('dialog-message').innerHTML;
+  if (!/out-text/.test(html)) throw new Error('导出弹窗没生成文本框');
+  if (!ctx.document.getElementById('dlg-copy')) throw new Error('缺少复制按钮');
+});
+
+step('backup-分享可用时走系统分享', () => {
+  let called = false;
+  ctx.navigator.share = () => { called = true; return Promise.resolve(); };
+  ctx.navigator.canShare = () => true;
+  ctx.File = function (parts, name) { this.name = name; };
+  ctx.exportAppData();
+  delete ctx.navigator.share; delete ctx.navigator.canShare; delete ctx.File;
+  if (!called) throw new Error('未调用 navigator.share');
+});
+
 console.log('\n--- 错误汇总 ---');
 if (!errors.length) console.log('无');
 else errors.forEach(e => console.log('• ' + e));
